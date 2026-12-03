@@ -27,7 +27,8 @@ loadDotenv(path.join(ROOT, ".env"));
 
 const DOC_ENTRIES = [
   { id: "readme", title: "Overview (README)", relPath: "README.md", group: "Start Here" },
-  { id: "setup", title: "1. Setup", relPath: "docs/setup.md", group: "Start Here" },
+  { id: "project-setup", title: "CLI & Web UI Setup", relPath: "setup.md", group: "Start Here" },
+  { id: "setup", title: "1. Workshop Setup", relPath: "docs/setup.md", group: "Start Here" },
   { id: "primer", title: "2. Primer", relPath: "docs/primer.md", group: "Start Here" },
   { id: "contract", title: "3. Contract", relPath: "docs/contract.md", group: "Start Here" },
   { id: "phase-0", title: "Phase 0: Talk to the LLM", relPath: "docs/phase-0.md", group: "Phases" },
@@ -41,7 +42,7 @@ const DOC_ENTRIES = [
 ];
 
 const ALLOWED_FILE_ROOTS = ["core", "harness", "starter", "examples", "tests"];
-const ALLOWED_ROOT_FILES = new Set(["harness.example.json", ".env.example", "README.md", "server.ts"]);
+const ALLOWED_ROOT_FILES = new Set(["harness.example.json", ".env.example", "README.md", "setup.md", "server.ts"]);
 
 const bus = new EventBus();
 const store = new SessionStore(ROOT);

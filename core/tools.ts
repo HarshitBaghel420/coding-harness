@@ -226,8 +226,8 @@ export function previewToolDiff(workdir: string, toolName: string, rawArgs: stri
 }
 
 async function runShellCommand(command: string, cwd: string): Promise<string> {
-  const parsedTimeout = Number(process.env.LLM_COMMAND_TIMEOUT || 30);
-  const timeoutSec = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? Math.min(parsedTimeout, 120) : 30;
+  const parsedTimeout = Number(process.env.LLM_COMMAND_TIMEOUT || 120);
+  const timeoutSec = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? Math.min(parsedTimeout, 600) : 120;
 
   return new Promise((resolve) => {
     const proc = spawn(command, {

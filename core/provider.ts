@@ -392,6 +392,7 @@ export async function callProvider(opts: ProviderOptions): Promise<ProviderRespo
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120_000),
       });
     } catch (err) {
       const cause = (err as { cause?: { code?: string; message?: string } }).cause;
