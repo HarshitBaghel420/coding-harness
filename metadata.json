@@ -1,0 +1,5 @@
+{
+  "name": "Build Your Own Coding Harness",
+  "description": "Interactive workshop workbench for building a terminal coding agent from scratch across Phases 0-5, with docs, an interactive harness runner, and automated tests.",
+  "requestFramePermissions": []
+}

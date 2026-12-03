@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 node_modules/
 .DS_Store
+.harness-data/
 
 # Organizer-only material (question banks, reference solutions) must never be committed.
 organizers/
