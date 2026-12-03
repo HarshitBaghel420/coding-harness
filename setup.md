@@ -1,161 +1,127 @@
-# Setup Guide (CLI & Web UI)
+# Setup: CLI and Web
 
-This guide explains how to configure environment variables and start both the **Web UI** (OpenCode-inspired IDE workbench) and the **CLI Harness** (`harness/cli.ts`).
+Run these commands from the repository root (`coding-harness`). The CLI and Web app are separate entry points; you do not need to start the Web server to use the CLI.
 
----
+## Prerequisites
 
-## 1. Prerequisites
+- Node.js 22 or newer and npm. Check with `node --version` and `npm --version`.
+- Python 3 is needed only for the automated Python test suite and Python commands in the playground.
 
-- **Node.js 22+** (required for native TypeScript execution via `node server.ts` and `node harness/cli.ts`)
-- **npm** (for installing Node.js dependencies)
-- **Python 3.8+** (optional; only needed to run the `tests/run.py` suite and Python playground scripts)
+Install dependencies once:
 
-Install Node.js dependencies once from the repository root:
-
-```bash
+```powershell
+cd C:\Users\RADHE\Desktop\Harness\coding-harness
 npm install
 ```
 
----
+## Configure a provider for the CLI
 
-## 2. Environment Configuration (`.env`)
+Create `.env` if it does not exist:
 
-Copy `.env.example` to `.env` in the repository root:
-
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
-### Environment Variables
+Open `.env` in your editor and set `LLM_BASE_URL`, `LLM_MODEL`, and, if required by the provider, `LLM_API_KEY`. Use an OpenAI-compatible base URL ending at the API version path, such as `https://api.example.com/v1`; the harness adds `/chat/completions`. Keep `.env` private. Existing shell environment variables take precedence over `.env` values. The CLI requires a configured base URL and model; it has no built-in mock mode.
 
-| Variable | Default | Required For | Description |
-|---|---|---|---|
-| `LLM_BASE_URL` | `""` | CLI & Env Web Mode | OpenAI-compatible API base URL (requests are sent to `<LLM_BASE_URL>/chat/completions`). |
-| `LLM_API_KEY` | `""` | CLI & Env Web Mode | Provider API key sent in `Authorization: Bearer <key>`. Kept server-side only; never sent to the browser. |
-| `LLM_MODEL` | `""` | CLI & Env Web Mode | Model identifier passed in the request body (`"model"`). |
-| `LLM_COMMAND_TIMEOUT` | `120` | CLI & Web UI | Timeout in seconds (2 minutes) before `run_command` kills a running shell command. |
-| `LLM_CONTEXT_LIMIT` | `100000` | CLI & Web UI | Estimated token threshold (`chars / 4`) that triggers automatic conversation compaction. |
-| `PORT` | `3000` | Web UI Server | HTTP port for the Express + Vite server (`0.0.0.0`). |
+`LLM_MAX_ATTEMPTS=1` makes one provider request per agent step by default. Raise it to `2` or `3` only if you want retries after HTTP 429 responses. A tool-using turn can still require multiple model requests. `LLM_CONTEXT_LIMIT` controls automatic compaction and `LLM_COMMAND_TIMEOUT` is the shell-command timeout in seconds.
 
-> **Precedence Rule:** Both `server.ts` and `harness/cli.ts` load `.env` without overwriting environment variables already set in your shell. This ensures test runners (`tests/run.py` / `tests/mock_server.py`) can safely override `LLM_BASE_URL` and `LLM_MODEL`.
+## Run the CLI (PowerShell)
 
-### Example Provider Configurations
+Start an interactive coding session in the current directory. The terminal shows the workspace, model, and mode, then waits at `You >`. Ask for code explanations, edits, or commands in plain English; edits and commands ask permission before running:
 
-**Groq**
-```env
-LLM_BASE_URL=https://api.groq.com/openai/v1
-LLM_API_KEY=gsk_your_key
-LLM_MODEL=openai/gpt-oss-120b
-```
-
-**Google Gemini (OpenAI-compatible endpoint)**
-```env
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-LLM_API_KEY=your_gemini_key
-LLM_MODEL=gemini-2.5-flash
-```
-
-**OpenRouter**
-```env
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_API_KEY=sk-or-your_key
-LLM_MODEL=openrouter/free
-```
-
-**Ollama (Local, no API key needed)**
-```env
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_API_KEY=ollama
-LLM_MODEL=qwen2.5-coder:7b
-```
-
-**Mock Mode (Web UI without API keys)**  
-If `LLM_BASE_URL` and `LLM_MODEL` are left blank, the Web UI automatically defaults to **Built-in Mock LLM**, letting you test Build/Plan modes, diffs, skills, and permission prompts without external credentials.
-
----
-
-## 3. Starting the Web UI
-
-The Web UI runs an Express HTTP/SSE server (`server.ts`) paired with the React frontend (`src/`).
-
-### Development Mode
-
-```bash
-npm run dev
-```
-
-Starts `tsx server.ts` with Vite middleware on `http://0.0.0.0:3000` (or `PORT` if overridden).
-
-### Production Mode
-
-```bash
-npm run build
-NODE_ENV=production npm start
-```
-
-Builds the client bundle into `dist/` and runs `node server.ts` to serve the static bundle and API/SSE routes on port `3000`.
-
-### Web Persistence
-
-Sessions (`messages`, `parts`, `diffs`, `tokenTotals`) and the sandboxed workspace (seeded from `examples/playground` and `examples/skills`) are stored in `.harness-data/` on the server so work persists across browser reloads and server restarts. Use **Reset** in the Sandbox Files rail to restore the original playground files.
-
----
-
-## 4. Starting the CLI Harness
-
-The modular CLI (`harness/cli.ts`) shares the same `core/` agent engine, tools, compaction, and Build/Plan rules as the Web UI.
-
-### Prerequisites for CLI
-
-`harness/cli.ts` requires `LLM_BASE_URL` and `LLM_MODEL` to be set (either in `.env` or exported in your shell).
-
-### Interactive Chat Mode
-
-```bash
+```powershell
+cd C:\Users\RADHE\Desktop\Harness\coding-harness
 node harness/cli.ts
 ```
 
-### One-Shot Mode (`-p`)
+Run one prompt and exit:
 
-```bash
-node harness/cli.ts -p "Inspect calc.py and explain what it does."
+```powershell
+node harness/cli.ts -p "Inspect README.md and summarize it."
 ```
 
-### Flags
+The CLI treats the directory where you start it as the project workspace. To work on another project, change to that directory first and invoke this repository's CLI by absolute path:
 
-| Flag | Effect |
-|---|---|
-| `-p "<prompt>"` | Runs one prompt, prints the final answer to `stdout`, and exits. |
-| `--yes` (or `-y`) | Auto-approves `write_file`, `edit_file`, and `run_command` without prompting. |
-| `--plan` | Starts in read-only **Plan** mode (`read_file`, `glob`, `grep`, `use_skill`, `run_subagent` only). |
-
-### Slash Commands (CLI & Web UI)
-
-- `/help` — List available commands and skills discovered in `skills/`.
-- `/clear` — Reset conversation history back to the system prompt.
-- `/tokens` — Print estimated context token count.
-- `/compact` — Force conversation history compaction.
-- `/<skill-name> [args]` — Load a skill from `skills/<name>/SKILL.md` (e.g., `/explain calc.py`).
-- `/exit` — Exit chat mode cleanly.
-
----
-
-## 5. Running the Automated Test Suite
-
-You can run the Phase 0–5 tests either from the **Tests** tab in the Web UI or from the terminal.
-
-To run from the terminal against `harness/cli.ts`:
-
-```bash
-echo '{"command": ["node", "harness/cli.ts"]}' > harness.json
-python3 tests/run.py all
-python3 tests/run.py 5
+```powershell
+cd C:\path\to\your-project
+node C:\Users\RADHE\Desktop\Harness\coding-harness\harness\cli.ts -p "Inspect this project."
 ```
 
-Or use the workshop's built-in mock LLM server manually for standalone CLI testing without spending provider quota:
+Flags: `--plan` allows read-only tools; `--yes` (or `-y`) approves file edits and shell commands without prompting. Use `node harness/cli.ts --plan -p "Explain the codebase"` for a read-only one-shot run. In interactive mode, `/help` lists commands and discovered skills, `/clear` resets chat history, `/tokens` shows the context estimate, `/compact` summarizes older history, and `/exit` quits. A skill in the current project's `skills/<name>/SKILL.md` can be invoked with `/<name> [arguments]`.
 
-```bash
-python3 tests/mock_server.py
+## Run the Web app (PowerShell)
+
+The Web app can use the configured provider or its built-in mock provider. To use the mock, leave `LLM_BASE_URL` and `LLM_MODEL` blank and select **Built-in Mock LLM** in the interface.
+
+For development:
+
+```powershell
+cd C:\Users\RADHE\Desktop\Harness\coding-harness
+npm run dev
 ```
 
-Then copy the printed `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` into a second terminal and run `node harness/cli.ts`.
+Open `http://localhost:3000`. Leave this terminal running; press Ctrl+C to stop it. If port 3000 is occupied, select a free port in the same PowerShell session:
+
+```powershell
+$env:PORT = "3107"
+npm run dev
+```
+
+Then open `http://localhost:3107`. To return to the `.env` default later, run `Remove-Item Env:PORT`.
+
+For a built client served by Node:
+
+```powershell
+npm run build
+$env:NODE_ENV = "production"
+npm start
+```
+
+Open `http://localhost:3000` (or your selected `PORT`). In another PowerShell session, `NODE_ENV` does not carry over; set it again when needed. Run `Remove-Item Env:NODE_ENV` before returning to development in the same session.
+
+Web sessions and the example workspace persist under `.harness-data/`. **Reset** in the Sandbox Files panel restores the example workspace.
+
+## macOS and Linux equivalents
+
+After `npm install`, use the same `node harness/cli.ts`, `npm run dev`, and `npm run build` commands. To create `.env`, run `cp .env.example .env`. To change the Web port, run `PORT=3107 npm run dev`. To serve the build, run `NODE_ENV=production npm start`.
+
+## Checks
+
+```powershell
+npm run lint
+npm run build
+python tests/run.py all
+python tests/run.py 5
+```
+
+`harness.json` already selects `node harness/cli.ts` for the Python test runner. On macOS/Linux, use `python3` if `python` is unavailable. The Web app also has a **Tests** tab; it launches the Python runner, so Python must be installed for that feature.
+
+## Troubleshooting
+
+- **`EADDRINUSE` on port 3000:** Another server is listening there. Stop that server or set `PORT` as shown above. The development HMR socket uses the next port, so choose a port whose successor is also free.
+- **CLI says `LLM_BASE_URL` or `LLM_MODEL` is missing:** Set both in `.env` or in the shell. Check for an empty shell variable overriding `.env`.
+- **`python3.exe` opens the Microsoft Store on Windows:** Use `python` for terminal test commands; the Web test runner also selects `python` on Windows.
+- **`npm install` warns about esbuild install scripts:** Check `npm run build`. If the build fails because esbuild is unavailable, review the warning with `npm install-scripts ls` and approve the required package according to your npm setup.
+
+## Snow Harness terminal
+
+Run `npm run snow` to open the **cli-snow** terminal theme. Use `/plan` for read-only planning and `/build` to enable edits and shell commands with approval. `/new` starts a fresh conversation. Arrow keys recall input, and Tab completes slash commands. The existing read, write, edit, search, shell, skills and subagent tools remain available.
+
+For a command available from any project, run `npm link` once from this repository, then run `snow` in the project folder. Configure the provider in `.env` first. This is a local coding assistant; it does not implement every Claude Code or OpenCode integration. Conversations currently live in memory and end when you exit.
+
+## Multiple API keys and model switching
+
+Put `NVIDIA_API_KEY` and `NVIDIA_MODEL`, or `GEMINI_API_KEY` and `GEMINI_MODEL`, in `.env`. Use a model identifier enabled for your account that supports tool calling. Existing `LLM_*` settings remain the `default` provider.
+
+Inside Snow Harness, use `/provider nvidia`, `/provider gemini`, or `/provider default`. Use `/model your-model-id` to change the current provider's model. `/provider` and `/model` show the current selection without showing keys. Changes last for this process; edit `.env` for startup defaults. Conversation history is retained and sent to the newly selected provider on the next prompt; use `/new` first if you want a fresh chat.
+
+The requested `cli-snow` dependency supplies a brief startup snowfall. Set `SNOW_ANIMATION=false` to skip it. It only runs in an interactive terminal and makes no API requests.
+
+Provider endpoint references: [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai) and [NVIDIA LLM APIs](https://docs.api.nvidia.com/nim/reference/llm-apis).
+
+## File approval and continuous snow
+
+Interactive CLI sessions automatically approve write_file and edit_file. Use /approvals on to ask before file changes, /approvals off to approve them automatically, or /approvals to show the setting. Set SNOW_AUTO_APPROVE_WRITES=false in .env for prompts by default. Shell commands still ask permission; --yes approves all actions. Plan mode remains read-only. Piped and one-shot sessions keep prompting unless SNOW_AUTO_APPROVE_WRITES=true or --yes is set.
+
+Snow continues in a reserved bottom terminal row while the interactive CLI runs. Set SNOW_ANIMATION=false to disable it. The footer restores the cursor and scroll region on exit.

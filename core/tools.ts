@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execSync } from "node:child_process";
 import { computeLineDiff } from "./diff.ts";
 import { loadSkills } from "./skills.ts";
 import type { AgentMode, FileDiff, ToolDefinition } from "./types.ts";
@@ -233,7 +233,6 @@ async function runShellCommand(command: string, cwd: string): Promise<string> {
     const proc = spawn(command, {
       cwd,
       shell: true,
-      detached: true,
       env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
     });
 
@@ -251,7 +250,18 @@ async function runShellCommand(command: string, cwd: string): Promise<string> {
     const timer = setTimeout(() => {
       timedOut = true;
       try {
-        if (proc.pid) process.kill(-proc.pid, "SIGKILL");
+        if (process.platform === "win32") {
+          // Kill the entire process tree on Windows so an orphaned child
+          // (e.g. a shell-spawned python process) cannot keep the pipe open
+          // and prevent Node from exiting after the timeout.
+          try {
+            execSync(`taskkill /F /T /PID ${proc.pid}`, { stdio: "ignore" });
+          } catch {
+            proc.kill("SIGKILL");
+          }
+        } else if (proc.pid) {
+          process.kill(-proc.pid, "SIGKILL");
+        }
       } catch {
         try {
           proc.kill("SIGKILL");

@@ -381,7 +381,7 @@ export async function callProvider(opts: ProviderOptions): Promise<ProviderRespo
     body.stream = true;
   }
 
-  const maxAttempts = 3;
+  const maxAttempts = Math.max(1, Math.min(3, Number(process.env.LLM_MAX_ATTEMPTS) || 1));
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let response: Response;
     try {

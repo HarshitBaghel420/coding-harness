@@ -23,6 +23,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = __dirname;
 
+// On Windows, `python3.exe` is often a non-functional Microsoft Store stub.
+// Use `python` on Windows, `python3` elsewhere (macOS/Linux).
+function pythonCmd(): string[] {
+  return process.platform === "win32" ? ["python"] : ["python3"];
+}
+
 loadDotenv(path.join(ROOT, ".env"));
 
 const DOC_ENTRIES = [
@@ -213,14 +219,14 @@ async function runTestSuite(phase: string, target: string): Promise<{ code: numb
     } else if (target === "starter-js") {
       command = ["node", "starter/javascript/index.js"];
     } else if (target === "starter-py") {
-      command = ["python3", "starter/python/main.py"];
+      command = [...pythonCmd(), "starter/python/main.py"];
     } else if (!hadHarnessJson) {
       if (fs.existsSync(path.join(ROOT, "harness", "cli.ts"))) {
         command = ["node", "harness/cli.ts"];
       } else if (fs.existsSync(path.join(ROOT, "harness", "index.js"))) {
         command = ["node", "harness/index.js"];
       } else if (fs.existsSync(path.join(ROOT, "harness", "main.py"))) {
-        command = ["python3", "harness/main.py"];
+        command = [...pythonCmd(), "harness/main.py"];
       } else {
         command = ["node", "starter/javascript/index.js"];
       }
@@ -231,7 +237,8 @@ async function runTestSuite(phase: string, target: string): Promise<{ code: numb
     }
 
     return await new Promise((resolve) => {
-      const proc = spawn("python3", ["tests/run.py", phase], {
+      const [pyCmd] = pythonCmd();
+      const proc = spawn(pyCmd, ["tests/run.py", phase], {
         cwd: ROOT,
         env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
       });
@@ -249,7 +256,7 @@ async function runTestSuite(phase: string, target: string): Promise<{ code: numb
       });
       proc.on("error", (err) => {
         clearTimeout(timer);
-        resolve({ code: 1, output: `Could not launch python3 tests/run.py: ${err.message}` });
+        resolve({ code: 1, output: `Could not launch python tests/run.py: ${err.message}` });
       });
       proc.on("close", (code) => {
         clearTimeout(timer);
@@ -267,6 +274,10 @@ async function runTestSuite(phase: string, target: string): Promise<{ code: numb
 }
 
 async function startServer(): Promise<void> {
+  const PORT = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535.");
+  }
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
@@ -645,7 +656,7 @@ async function startServer(): Promise<void> {
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: { port: PORT + 1 } },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -657,9 +668,14 @@ async function startServer(): Promise<void> {
     });
   }
 
-  const PORT = Number(process.env.PORT || 3000);
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Coding Harness OpenCode Workbench running at http://0.0.0.0:${PORT}`);
+  });
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    console.error(err.code === "EADDRINUSE"
+      ? `Port ${PORT} is already in use. Stop the existing server or start with $env:PORT=${PORT + 1}; npm run dev.`
+      : `Server failed to listen: ${err.message}`);
+    process.exitCode = 1;
   });
 }
 

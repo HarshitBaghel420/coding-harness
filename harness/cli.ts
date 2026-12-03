@@ -1,3 +1,5 @@
+import { providerProfiles, selectProfile } from "./profiles.ts";
+import { welcome, terminalInput, snowIntro, continuousSnow } from "./terminal.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSystemPrompt, runAgentLoop } from "../core/agent.ts";
@@ -111,17 +113,23 @@ async function main(): Promise<number> {
   loadDotenv(path.join(process.cwd(), ".env"));
   loadDotenv(path.join(__dirname, "..", ".env"));
 
+  const profiles = providerProfiles();
+  let providerName = "default";
   const baseUrl = process.env.LLM_BASE_URL || "";
   const model = process.env.LLM_MODEL || "";
-  if (!baseUrl || !model) {
+  if ((!baseUrl || !model) && process.argv.includes("-p")) {
     process.stderr.write("Error: please set LLM_BASE_URL and LLM_MODEL (see .env.example).\n");
     return 1;
   }
 
-  const { prompt, yes, mode } = parseCliArgs(process.argv.slice(2));
+  let { prompt, yes, mode } = parseCliArgs(process.argv.slice(2));
   const workdir = process.cwd();
+  const interactive = prompt === null && Boolean(process.stdin.isTTY);
+  let approveWrites = process.env.SNOW_AUTO_APPROVE_WRITES === "true" || (interactive && process.env.SNOW_AUTO_APPROVE_WRITES !== "false");
+  let stopSnow = () => {};
   const skills = loadSkills(workdir);
-  const stdin = createStdinReader();
+  const terminal = interactive ? terminalInput() : null;
+  const stdin = terminal || createStdinReader();
 
   let messages: ChatMessage[] = [
     { role: "system", content: buildSystemPrompt(workdir, mode, skills) },
@@ -129,6 +137,7 @@ async function main(): Promise<number> {
 
   const askPermission = async (pending: PendingPermission): Promise<"allow" | "deny"> => {
     if (yes) return "allow";
+    if (approveWrites && (pending.toolName === "write_file" || pending.toolName === "edit_file")) return "allow";
     process.stderr.write(`${pending.promptText} [y/N] `);
     const answer = await stdin.nextLine();
     if (answer === null) return "deny";
@@ -145,18 +154,42 @@ async function main(): Promise<number> {
       const cmd = (spaceIdx === -1 ? input.slice(1) : input.slice(1, spaceIdx)).trim();
       const argText = spaceIdx === -1 ? "" : input.slice(spaceIdx + 1).trim();
 
+      if (cmd === "provider" || cmd === "model") {
+        try {
+          if (cmd === "provider" && argText) { selectProfile(profiles, argText); providerName = argText; }
+          if (cmd === "model" && argText) { selectProfile(profiles, providerName, argText); profiles[providerName as keyof typeof profiles].model = argText; }
+          process.stdout.write(`Provider: ${providerName} | Model: ${process.env.LLM_MODEL || "not configured"}\nProviders: default, nvidia, gemini\n`);
+        } catch (error) { process.stderr.write(`${(error as Error).message}\n`); }
+        return "continue";
+      }
+      if (cmd === "approvals") {
+        if (argText && argText !== "on" && argText !== "off") {
+          process.stdout.write("Usage: /approvals on (ask before writes) or /approvals off (auto-approve writes)\n");
+        } else {
+          if (argText) approveWrites = argText === "off";
+          process.stdout.write(`File write approval: ${approveWrites ? "automatic" : "ask first"}\n`);
+        }
+        return "continue";
+      }
       if (cmd === "exit") {
         return "exit";
       }
 
-      if (cmd === "clear") {
+      if (cmd === "plan" || cmd === "build") {
+        mode = cmd;
+        messages[0] = { role: "system", content: buildSystemPrompt(workdir, mode, skills) };
+        process.stdout.write(`Mode: ${mode}\n`);
+        return "continue";
+      }
+      if (cmd === "clear" || cmd === "new") {
         messages = [{ role: "system", content: buildSystemPrompt(workdir, mode, skills) }];
         process.stdout.write("History cleared.\n");
         return "continue";
       }
 
       if (cmd === "help") {
-        process.stdout.write("Commands: /help, /clear, /exit, /tokens, /compact\n");
+        process.stdout.write("Commands: /approvals on|off, /help, /provider <name>, /model <id>, /plan, /build, /new, /clear, /exit, /tokens, /compact\n");
+        if (interactive) process.stdout.write("Ask in plain English to inspect code, make edits, or run commands. File write approvals: /approvals on|off. Shell commands ask permission unless --yes is set.\n");
         if (skills.length > 0) {
           process.stdout.write("Skills:\n");
           for (const s of skills) {
@@ -197,14 +230,16 @@ async function main(): Promise<number> {
       stream: false,
       askPermission,
       onAssistantMessage: (_msg, usage) => {
-        if (usage) {
+        if (usage && !interactive) {
           process.stderr.write(
             `[tokens: ${usage.prompt_tokens ?? 0} in, ${usage.completion_tokens ?? 0} out]\n`
           );
         }
       },
       onToolStart: (tc) => {
-        process.stderr.write(`  -> ${tc.function.name}(${tc.function.arguments})\n`);
+        process.stderr.write(interactive
+          ? `  -> ${tc.function.name}\n`
+          : `  -> ${tc.function.name}(${tc.function.arguments})\n`);
       },
     });
 
@@ -223,9 +258,15 @@ async function main(): Promise<number> {
       return 0;
     }
 
+    if (interactive) {
+      await snowIntro(); welcome(workdir, process.env.LLM_MODEL || "Select /provider and /model");
+      process.stdout.write(`File writes: ${approveWrites ? "auto-approved" : "ask first"} · /approvals on|off\n`);
+      stopSnow = continuousSnow();
+    }
+
     while (true) {
-      if (process.stdin.isTTY) {
-        process.stdout.write("> ");
+      if (interactive) {
+        terminal?.prompt(mode);
       }
       const line = await stdin.nextLine();
       if (line === null) {
@@ -242,6 +283,7 @@ async function main(): Promise<number> {
     process.stderr.write(`Error: ${msg}\n`);
     return 1;
   } finally {
+    stopSnow();
     stdin.close();
   }
 }
